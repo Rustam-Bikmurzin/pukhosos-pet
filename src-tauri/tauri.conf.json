@@ -1,6 +1,6 @@
 {
   "productName": "Пухосос",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "identifier": "digital.out.pukhosos",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -48,6 +48,19 @@
         "skipTaskbar": true,
         "resizable": false,
         "visible": false
+      },
+      {
+        "label": "intro",
+        "url": "intro.html",
+        "width": 460,
+        "height": 400,
+        "transparent": true,
+        "decorations": false,
+        "shadow": false,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "resizable": false,
+        "visible": false
       }
     ]
   },
@@ -69,13 +82,30 @@
           "Russian"
         ],
         "installMode": "currentUser",
-        "installerIcon": "icons/icon.ico"
+        "installerIcon": "icons/icon.ico",
+        "headerImage": "installer/header.bmp",
+        "sidebarImage": "installer/sidebar.bmp"
       }
     },
     "shortDescription": "Пухосос: маленький помощник на рабочем столе",
     "createUpdaterArtifacts": true,
     "macOS": {
-      "minimumSystemVersion": "10.15"
+      "minimumSystemVersion": "10.15",
+      "dmg": {
+        "background": "installer/dmg-background.png",
+        "windowSize": {
+          "width": 660,
+          "height": 400
+        },
+        "appPosition": {
+          "x": 180,
+          "y": 220
+        },
+        "applicationFolderPosition": {
+          "x": 480,
+          "y": 220
+        }
+      }
     }
   },
   "plugins": {

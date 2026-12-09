@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { getCurrentWindow, cursorPosition, currentMonitor, PhysicalPosition, PhysicalSize, Window } from '@tauri-apps/api/window';
+import { getCurrentWindow, cursorPosition, availableMonitors, PhysicalPosition, PhysicalSize, Window } from '@tauri-apps/api/window';
 import { emit, listen } from '@tauri-apps/api/event';
 import { invoke } from '@tauri-apps/api/core';
 import { enable, disable, isEnabled } from '@tauri-apps/plugin-autostart';
@@ -18,6 +18,11 @@ const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
 renderer.setPixelRatio(devicePixelRatio);
 renderer.setSize(innerWidth, innerHeight);
 document.body.appendChild(renderer.domElement);
+// окно поменяло размер или переехало на экран с другой плотностью пикселей
+addEventListener('resize', () => {
+  renderer.setPixelRatio(devicePixelRatio);
+  renderer.setSize(innerWidth, innerHeight);
+});
 const scene = new THREE.Scene();
 const envMap = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment()).texture;
 scene.environment = envMap;
@@ -54,16 +59,90 @@ camera.position.set(0, 0, 10);
 const st = { pos: new THREE.Vector3(), yaw: 0, speed: 0, driving: false, time: 0, pitch: 0 };
 const life = createLife({ m, st, scale: 1, parent: scene, hat, hatSeat, bodyBottom: bodyBox.min.y - m.bodyY, eyeSpots });
 
-const screen = await currentMonitor();
-const area = screen.workArea ?? { position: screen.position, size: screen.size };
-const start = await win.outerSize();
-// у окна без рамки бывает невидимый край снизу — вычитаем его, чтобы стоять прямо на панели задач
-const [outer, inner, innerSize] = await Promise.all([win.outerPosition(), win.innerPosition(), win.innerSize()]);
-const rim = Math.max(0, outer.y + start.height - (inner.y + innerSize.height));
-const floor = area.position.y + area.size.height - start.height + rim;
-const minX = area.position.x;
-const maxX = area.position.x + area.size.width - start.width;
-const s = { x: maxX - 100, y: floor, vy: 0, dir: -1, driving: false, until: 2, grab: null, ignore: false, lastMove: 0, cursor: { x: 0, y: 0 } };
+// ---------- настройки ----------
+const SAVE = 'pukhosos-settings';
+const saved = JSON.parse(localStorage.getItem(SAVE) || '{}');
+// версия настроек: у кого сохранено от старой версии (там музыка была включена сама) — всё как в первый раз
+const VERSION = 2;
+const fresh = saved.v !== VERSION;
+const SIZES = [0.6, 0.7, 0.8, 0.9, 1, 1.15, 1.3, 1.5, 1.75, 2]; // размер в «Техническом»
+const app = {
+  snow: false,
+  focusEnd: 0,
+  focusLen: 0,
+  remind: saved.remind ?? false,
+  dance: !fresh && saved.dance === true, // музыка выключена, пока её не включат
+  quiet: saved.quiet ?? false,
+  size: SIZES.includes(saved.size) ? saved.size : 1,
+  autostart: await isEnabled().catch(() => false),
+  nextRemind: Date.now() + 45 * 60000,
+  remindCount: 0,
+  text: '',
+  textUntil: 0,
+  hidden: false,
+};
+const save = () =>
+  localStorage.setItem(SAVE, JSON.stringify({ remind: app.remind, dance: app.dance, quiet: app.quiet, size: app.size, pos: [Math.round(s.x + box.w / 2), Math.round(s.y + box.h / 2)], v: VERSION }));
+
+// ---------- экраны ----------
+// пухосос живёт на том экране, где стоит. Список экранов обновляется: подключили второй монитор, сменили разрешение, передвинули панель задач
+const BASE = 170; // сторона окна при размере 100 %, в точках экрана
+let monitors = await availableMonitors();
+const areaOf = (mon) => mon.workArea ?? { position: mon.position, size: mon.size };
+const monKey = (mon) => JSON.stringify([areaOf(mon), mon.scaleFactor]);
+// экран, на котором точка, а если она ни на одном (монитор отключили) — ближайший
+function monitorAt(x, y) {
+  let best = monitors[0];
+  let dist = Infinity;
+  for (const mon of monitors) {
+    const { position: p, size: z } = mon;
+    const dx = Math.max(p.x - x, 0, x - (p.x + z.width));
+    const dy = Math.max(p.y - y, 0, y - (p.y + z.height));
+    if (dx * dx + dy * dy < dist) [dist, best] = [dx * dx + dy * dy, mon];
+  }
+  return best;
+}
+const box = { w: 0, h: 0 }; // размер окна в пикселях
+const s = { x: 0, y: 0, vy: 0, dir: -1, driving: false, until: 2, grab: null, ignore: false, lastMove: 0, cursor: { x: 0, y: 0 } };
+let screen, area, floor, minX, maxX;
+async function measure() {
+  // у окна без рамки бывает невидимый край снизу — вычитаем его, чтобы стоять прямо на панели задач
+  const [outer, inner, innerSize, size] = await Promise.all([win.outerPosition(), win.innerPosition(), win.innerSize(), win.outerSize()]);
+  const rim = Math.max(0, outer.y + size.height - (inner.y + innerSize.height));
+  box.w = size.width;
+  box.h = size.height;
+  floor = area.position.y + area.size.height - box.h + rim;
+  minX = area.position.x;
+  maxX = area.position.x + area.size.width - box.w;
+}
+// подогнать окно под экран: на экране с другим масштабом и при смене размера пухосос остаётся того же вида
+async function fit(mon = screen) {
+  screen = mon;
+  area = areaOf(mon);
+  const old = box.w;
+  const want = Math.round(BASE * app.size * mon.scaleFactor);
+  if (want !== box.w) await win.setSize(new PhysicalSize(want, want));
+  await measure();
+  if (old) s.x -= (box.w - old) / 2; // растёт от середины, а не от левого края
+  s.x = THREE.MathUtils.clamp(s.x, minX, maxX);
+  s.y = THREE.MathUtils.clamp(s.y, area.position.y, floor);
+}
+const centre = () => [s.x + box.w / 2, s.y + box.h / 2];
+// первый запуск — правый край главного экрана; дальше — где стоял, если тот экран на месте
+const here = await win.outerPosition();
+await fit(saved.pos ? monitorAt(...saved.pos) : monitorAt(here.x, here.y));
+s.x = THREE.MathUtils.clamp(saved.pos ? saved.pos[0] - box.w / 2 : maxX - 100, minX, maxX);
+s.y = floor;
+// раз в 3 секунды: не сменился ли экран под пухососом или сам экран
+setInterval(async () => {
+  if (s.grab) return;
+  monitors = await availableMonitors();
+  const mon = monitorAt(...centre());
+  if (monKey(mon) !== monKey(screen)) await fit(mon);
+  save();
+}, 3000);
+// Windows сам меняет размер окна при переезде на экран с другим масштабом — перемеряем
+win.onResized(() => measure());
 
 const ray = new THREE.Raycaster();
 let cursor = { x: 0, y: 0 };
@@ -73,7 +152,7 @@ async function poll() {
   if (busy) return;
   busy = true;
   cursor = await cursorPosition();
-  const local = new THREE.Vector2(((cursor.x - s.x) / start.width) * 2 - 1, -((cursor.y - s.y) / start.height) * 2 + 1);
+  const local = new THREE.Vector2(((cursor.x - s.x) / box.w) * 2 - 1, -((cursor.y - s.y) / box.h) * 2 + 1);
   ray.setFromCamera(local, camera);
   const ignore = !s.grab && ray.intersectObject(pet, true).length === 0;
   if (ignore !== s.ignore) await win.setIgnoreCursorEvents((s.ignore = ignore));
@@ -81,7 +160,7 @@ async function poll() {
     s.cursor = cursor;
     s.lastMove = st.time;
     // взгляд за курсором
-    life.setPointer(new THREE.Vector3(((cursor.x - s.x) / start.width - 0.5) * view, whole.min.y + (1 - (cursor.y - s.y) / start.height) * view, 0.8));
+    life.setPointer(new THREE.Vector3(((cursor.x - s.x) / box.w - 0.5) * view, whole.min.y + (1 - (cursor.y - s.y) / box.h) * view, 0.8));
   }
   busy = false;
 }
@@ -98,7 +177,10 @@ const drop = () => {
     if (ray.intersectObject(hat, true).length) life.knockHat(camera);
     else life.poke();
   }
+  // перенесли на другой экран — подстраиваемся под него и падаем на его панель задач
+  const moved = s.grab?.moved;
   s.grab = null;
+  if (moved) fit(monitorAt(...centre()));
 };
 renderer.domElement.addEventListener('pointerup', drop);
 renderer.domElement.addEventListener('lostpointercapture', drop);
@@ -119,26 +201,14 @@ for (const w of m.wheels) {
   }
 }
 
-// ---------- настройки, меню, снег, таймер, напоминания ----------
+// ---------- меню, снег, таймер, напоминания ----------
 const menu = await Window.getByLabel('menu');
 const snowWin = await Window.getByLabel('snow');
-const SAVE = 'pukhosos-settings';
-const saved = JSON.parse(localStorage.getItem(SAVE) || '{}');
-const app = {
-  snow: false,
-  focusEnd: 0,
-  focusLen: 0,
-  remind: saved.remind ?? false,
-  dance: saved.dance ?? true,
-  quiet: saved.quiet ?? false,
-  autostart: await isEnabled().catch(() => false),
-  nextRemind: Date.now() + 45 * 60000,
-  remindCount: 0,
-  text: '',
-  textUntil: 0,
-  hidden: false,
-};
-const save = () => localStorage.setItem(SAVE, JSON.stringify({ remind: app.remind, dance: app.dance, quiet: app.quiet, hint: true }));
+const intro = await Window.getByLabel('intro');
+// слушать звук компьютера начинаем только когда музыка включена
+const hearMusic = () => app.dance && invoke('listen_audio').catch(() => {});
+hearMusic();
+let snowArea = area;
 
 // без пузырей: короткие слова показывает бортовой экран, важное — уведомление Windows
 function say(text, sec = 4) {
@@ -199,17 +269,27 @@ setInterval(async () => {
   }
 }, 2000);
 
-async function openMenu(hint = false) {
-  const k = screen.scaleFactor;
-  const w = Math.round(440 * k);
-  const h = Math.round(340 * k);
-  const px = s.x + start.width / 2;
-  const py = s.y + start.height * 0.7; // середина пухососа — центр круга
+// page — какой раздел меню открыть; again — без анимации появления (перерисовка после смены размера)
+async function openMenu(hint = false, page = 'main', again = false) {
+  const k = screen.scaleFactor; // масштаб экрана, где стоит пухосос
+  // круг кнопок растёт вместе с пухососом, чтобы не налезать на него
+  const r1 = Math.round(80 + 85 * Math.max(app.size, 0.8));
+  const r2 = r1 + 75;
+  const lw = Math.max(440, 2 * r2 - 40);
+  const lh = r2 + 100;
+  const w = Math.round(lw * k);
+  const h = Math.round(lh * k);
+  const px = s.x + box.w / 2;
+  const py = s.y + box.h * 0.7; // середина пухососа — центр круга
   const x = Math.round(THREE.MathUtils.clamp(px - w / 2, area.position.x, area.position.x + area.size.width - w));
-  const y = Math.round(Math.max(area.position.y, py - 300 * k));
-  await menu.setPosition(new PhysicalPosition(x, y));
+  const y = Math.round(THREE.MathUtils.clamp(py - (r2 + 60) * k, area.position.y, area.position.y + area.size.height - h));
+  // сначала на нужный экран, потом размер и ещё раз место: при переезде между экранами с разным масштабом Windows сам меняет размер окна
+  const at = new PhysicalPosition(x, y);
+  await menu.setPosition(at);
+  await menu.setSize(new PhysicalSize(w, h));
+  await menu.setPosition(at);
   const left = app.focusEnd ? Math.max(0, Math.ceil((app.focusEnd - Date.now()) / 60000)) : 0;
-  await emit('state', { cx: (px - x) / k, cy: (py - y) / k, hint, snow: app.snow, focus: left, remind: app.remind, dance: app.dance, quiet: app.quiet, autostart: app.autostart });
+  await emit('state', { w: lw, h: lh, r: [r1, r2], cx: (px - x) / k, cy: (py - y) / k, hint, page, again, size: app.size, sizes: [SIZES[0], SIZES.at(-1)], snow: app.snow, focus: left, remind: app.remind, dance: app.dance, quiet: app.quiet, autostart: app.autostart });
   await menu.show();
   await menu.setFocus();
 }
@@ -217,15 +297,33 @@ renderer.domElement.addEventListener('contextmenu', (e) => {
   e.preventDefault();
   openMenu();
 });
-// первый запуск: меню раскрывается само и подсказывает, что делать
-if (!saved.hint) setTimeout(() => (openMenu(true), save()), 3500);
+// обучение: при первом запуске само, потом — из «Технического». Окно встаёт над пухососом на его экране
+async function openIntro() {
+  const k = screen.scaleFactor;
+  const w = Math.round(460 * k);
+  const h = Math.round(400 * k);
+  const x = Math.round(THREE.MathUtils.clamp(s.x + box.w / 2 - w / 2, area.position.x + 16 * k, area.position.x + area.size.width - w - 16 * k));
+  const y = Math.round(THREE.MathUtils.clamp(s.y - h - 8 * k, area.position.y + 16 * k, area.position.y + area.size.height - h));
+  const at = new PhysicalPosition(x, y);
+  await intro.setPosition(at);
+  await intro.setSize(new PhysicalSize(w, h));
+  await intro.setPosition(at);
+  await emit('intro', { dance: app.dance, mac: navigator.userAgent.includes('Mac') });
+  await intro.show();
+  await intro.setFocus();
+  life.react('hop');
+}
+// первый запуск: обучение сразу, как только пухосос появился
+if (fresh) setTimeout(() => (openIntro(), save()), 400);
 
 listen('cmd', async ({ payload: { id, min } }) => {
   if (id === 'snow') {
     app.snow = !app.snow;
     if (app.snow) {
+      snowArea = area; // снег идёт на том экране, где сейчас пухосос
       await snowWin.setPosition(new PhysicalPosition(area.position.x, area.position.y));
       await snowWin.setSize(new PhysicalSize(area.size.width, area.size.height));
+      await snowWin.setPosition(new PhysicalPosition(area.position.x, area.position.y));
       await snowWin.setIgnoreCursorEvents(true);
       await snowWin.show();
       // пухосос должен остаться поверх снега
@@ -234,14 +332,29 @@ listen('cmd', async ({ payload: { id, min } }) => {
     }
     await emit('snow', app.snow);
   } else if (id === 'dance') {
-    app.dance = !app.dance;
+    app.dance = min === 1 ? true : !app.dance; // из обучения — только включить
+    hearMusic();
+    say(app.dance ? 'Музыка!' : 'Без музыки', 2);
+    if (app.dance) life.react('cheer');
+  } else if (id === 'intro') {
+    openIntro();
   } else if (id === 'focus') {
     app.focusEnd = Date.now() + min * 60000;
     app.focusLen = min * 60000;
     say('Фокус!', 2);
   } else if (id === 'plus') {
+    // время успело выйти, пока было открыто меню, — просто новые 5 минут
+    if (!app.focusEnd) [app.focusEnd, app.focusLen] = [Date.now(), 0];
     app.focusEnd += min * 60000;
     app.focusLen += min * 60000;
+  } else if (id === 'size') {
+    const i = SIZES.indexOf(app.size);
+    app.size = SIZES[THREE.MathUtils.clamp(i + min, 0, SIZES.length - 1)];
+    await fit();
+    say(`${Math.round(app.size * 100)}%`, 2);
+    save();
+    openMenu(false, 'tech', true); // меню остаётся открытым: можно жать дальше
+    return;
   } else if (id === 'stop') {
     app.focusEnd = 0;
   } else if (id === 'remind') {
@@ -448,7 +561,7 @@ renderer.setAnimationLoop(() => {
   if (!dancing) eq.target.fill(0); // тишина — столбики опускаются
   if (mode) drawScreen(dt, mode);
   renderer.render(scene, camera);
-  if (app.snow && st.driving) emit('sweep', [(s.x + start.width / 2 - area.position.x) / area.size.width, (start.width * 0.65) / area.size.width]);
+  if (app.snow && st.driving) emit('sweep', [(s.x + box.w / 2 - snowArea.position.x) / snowArea.size.width, (box.w * 0.65) / snowArea.size.width]);
 
   const key = `${Math.round(s.x)},${Math.round(s.y)}`;
   if (key !== sent) {

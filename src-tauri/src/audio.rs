@@ -17,8 +17,11 @@ fn mac_ok() -> bool {
     true
 }
 
+static STARTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 pub fn start(app: AppHandle) {
-    if !mac_ok() {
+    // включить можно много раз, слушаем один раз
+    if STARTED.swap(true, std::sync::atomic::Ordering::SeqCst) || !mac_ok() {
         return;
     }
     std::thread::spawn(move || {

@@ -1,0 +1,67 @@
+<!doctype html>
+<!-- Пухосос сбоку, как на сайте, на прозрачном фоне: для обучения и установщиков.
+     Открывается через сервер питомца (pet-look), снимок — tools/installer-art/render.ps1 -->
+<html lang="ru">
+<meta charset="utf-8">
+<link rel="stylesheet" href="/brand.css">
+<style>html,body{margin:0;background:transparent}canvas{display:block}</style>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { buildFromModel } from '/src/pukh-model.js';
+import { createLife } from '/src/pukh-life.js';
+
+const W = 800, H = 600;
+const yaw = Number(new URLSearchParams(location.search).get('yaw') ?? 1.2); // поворот: ~1.2 — боком, мордой вправо
+const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true });
+renderer.setSize(W, H);
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+const envMap = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment()).texture;
+scene.environment = envMap;
+
+const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+const [gltf, outfits] = await Promise.all([loader.loadAsync('/pukhosos.glb'), loader.loadAsync('/pukh-outfits.glb')]);
+const m = buildFromModel(gltf.scene, envMap);
+const pet = m.root;
+scene.add(pet);
+pet.updateMatrixWorld(true);
+const bodyBox = new THREE.Box3().setFromObject(m.body);
+const hatSeat = new THREE.Vector3(0, bodyBox.max.y - m.bodyY - 0.012, (bodyBox.min.z + bodyBox.max.z) / 2 - 0.04);
+const eyeSpots = m.lens.boxes.map((b) => {
+  const p = m.body.worldToLocal(m.lens.mesh.localToWorld(new THREE.Vector3(b.c.x, b.c.y, m.lens.front - 0.004)));
+  return { x: p.x, y: p.y, z: p.z, r: b.r };
+});
+const hat = new THREE.Group();
+hat.position.copy(hatSeat);
+const head = outfits.scene.getObjectByName('newyear-head');
+head.position.set(0, 0.021, 0);
+head.traverse((o) => o.userData.od_name && (o.name = o.userData.od_name));
+hat.add(head);
+m.body.add(hat);
+
+pet.rotation.y = yaw;
+pet.updateMatrixWorld(true);
+const whole = new THREE.Box3().setFromObject(pet);
+const c = whole.getCenter(new THREE.Vector3());
+const size = whole.getSize(new THREE.Vector3());
+const half = Math.max(size.x * (H / W), size.y) * 0.54;
+const camera = new THREE.OrthographicCamera(-half * (W / H), half * (W / H), half, -half, 0.1, 50);
+camera.position.set(c.x, c.y, 10);
+camera.lookAt(c.x, c.y, 0);
+
+const st = { pos: new THREE.Vector3(), yaw: 0, speed: 0, driving: false, time: 0, pitch: 0 };
+const life = createLife({ m, st, scale: 1, parent: scene, hat, hatSeat, bodyBottom: bodyBox.min.y - m.bodyY, eyeSpots });
+// пара секунд жизни, чтобы глаза и шапка встали на место
+for (let i = 0; i < 90; i++) {
+  st.time += 1 / 60;
+  const o = life.update(1 / 60, camera);
+  m.body.position.y = m.bodyY + o.lift + o.bottomFix;
+  m.body.scale.set(o.sxz, o.sy, o.sxz);
+}
+renderer.render(scene, camera);
+document.title = 'ready';
+</script>
+</html>

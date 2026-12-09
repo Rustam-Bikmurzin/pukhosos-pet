@@ -3,7 +3,8 @@
   "windows": [
     "main",
     "menu",
-    "snow"
+    "snow",
+    "intro"
   ],
   "permissions": [
     "autostart:default",

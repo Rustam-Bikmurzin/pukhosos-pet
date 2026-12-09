@@ -22,6 +22,15 @@ fn is_busy() -> bool {
     false
 }
 
+// музыка включается отдельно: звук компьютера начинаем слушать только после этого (на Маке система спросит разрешение)
+#[tauri::command]
+fn listen_audio(app: tauri::AppHandle) {
+    #[cfg(any(windows, target_os = "macos"))]
+    audio::start(app);
+    #[cfg(not(any(windows, target_os = "macos")))]
+    let _ = app;
+}
+
 #[tauri::command]
 fn quit(app: tauri::AppHandle) {
     app.exit(0);
@@ -33,7 +42,7 @@ fn main() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, None))
-        .invoke_handler(tauri::generate_handler![is_busy, quit])
+        .invoke_handler(tauri::generate_handler![is_busy, listen_audio, quit])
         .setup(|app| {
             let toggle = MenuItem::with_id(app, "toggle", "Спрятать или показать", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "Выйти", true, None::<&str>)?;
@@ -51,8 +60,6 @@ fn main() {
                     _ => {}
                 })
                 .build(app)?;
-            #[cfg(any(windows, target_os = "macos"))]
-            audio::start(app.handle().clone());
             Ok(())
         })
         .run(tauri::generate_context!())

@@ -21,3 +21,8 @@ npx tauri build
 ## Подпись приложения
 - Windows: сертификат подписи кода (или Azure Trusted Signing), без него SmartScreen предупреждает.
 - Mac: Apple Developer ($99 в год), секреты `APPLE_*` в workflow. Без них Mac блокирует запуск.
+
+## Первый запуск и картинки
+- Обучение (`intro.html`, `src/intro.js`) открывается само при первом запуске и после смены `VERSION` в `src/main.js`; потом — «Техническое» → «Обучение». Музыка выключена, пока её не включат: до этого звук компьютера не слушается.
+- Картинки установщиков: `src-tauri/installer/`. Исходник — `tools/installer-art/art.html`, Пухосос сбоку — `tools/installer-art/pet-side.html` (снимок headless Chrome, BMP для Windows — 24 бита).
+- Проверка на маке GitHub: Actions → Mac check → Run workflow (скриншоты в Artifacts).

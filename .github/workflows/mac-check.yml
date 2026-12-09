@@ -1,0 +1,47 @@
+# Проверка на настоящем маке GitHub: собирает приложение, запускает его и снимает экран.
+# Запуск: Actions → Mac check → Run workflow. Скриншоты и лог — внизу страницы запуска, в разделе Artifacts.
+name: Mac check
+on: workflow_dispatch
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-14, macos-15]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+        with: { workspaces: src-tauri }
+      - run: npm ci
+      # без ключа обновлений и без dmg: нужно только само приложение
+      - run: npx tauri build --debug --bundles app --config '{"bundle":{"createUpdaterArtifacts":false}}'
+      - name: Запуск и скриншоты
+        run: |
+          mkdir -p shots
+          sw_vers > shots/system.txt
+          system_profiler SPDisplaysDataType >> shots/system.txt 2>&1 || true
+          APP=$(ls -d src-tauri/target/debug/bundle/macos/*.app | head -1)
+          BIN=$(ls "$APP/Contents/MacOS/" | head -1)
+          plutil -p "$APP/Contents/Info.plist" > shots/info-plist.txt
+          codesign -dv "$APP" > shots/codesign.txt 2>&1 || true
+          "$APP/Contents/MacOS/$BIN" > shots/app.log 2>&1 &
+          PID=$!
+          # 2 с — появился; 5 с — само открылось меню первого запуска; дальше — катается
+          for t in 2 5 10 20 30; do
+            sleep $((t - ${prev:-0})); prev=$t
+            screencapture -x "shots/at-${t}s.png"
+          done
+          # проигрываем ритм: проверка, что не падает без доступа к звуку
+          afplay /System/Library/Sounds/Tink.aiff || true
+          ps -p $PID -o pid,%cpu,%mem,etime > shots/cpu.txt || echo "приложение закрылось" > shots/cpu.txt
+          screencapture -x shots/at-end.png
+          kill $PID || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mac-check-${{ matrix.os }}
+          path: shots

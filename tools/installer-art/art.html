@@ -1,0 +1,73 @@
+<!doctype html>
+<!-- Картинки установщиков в айдентике Out Digital. Собирает tools/installer-art/render.ps1:
+     ?v=sidebar — боковая панель Windows (164×314), ?v=header — шапка Windows (150×57), ?v=dmg — окно Mac (660×400). -->
+<html lang="ru">
+<meta charset="utf-8">
+<style>
+@font-face{font-family:Roboto;font-weight:500;src:url(fonts/roboto-cyrillic-500-normal.woff2);unicode-range:U+0400-04FF}
+@font-face{font-family:Roboto;font-weight:500;src:url(fonts/roboto-latin-500-normal.woff2);unicode-range:U+0000-00FF,U+2000-206F}
+html,body{margin:0;overflow:hidden}
+.art{position:relative;overflow:hidden;isolation:isolate}
+.net{position:absolute;inset:0;z-index:-1;background:center/cover;opacity:.22}
+.logo{font-family:Unbounded;color:#fff;letter-spacing:-.02em;line-height:1}
+.logo b{font-weight:900}.logo span{font-weight:200}
+.wave{font-family:Unbounded;text-transform:uppercase;line-height:1;letter-spacing:-.01em;white-space:nowrap}
+.plate{position:relative;isolation:isolate;display:inline-block;padding:.32em .7em .36em}
+.plate::before{content:'';position:absolute;inset:0;z-index:-1;background:var(--pb);border-radius:.45em;transform:skewX(-14deg)}
+.pet{position:absolute;object-fit:contain}
+.text{font-family:Roboto,sans-serif;font-weight:500}
+
+/* Windows, боковая панель приветствия и финиша */
+#sidebar{width:164px;height:314px;background:#055ff3}
+#sidebar .net{background-image:url(net-blue.png);opacity:.35}
+#sidebar .logo{position:absolute;left:14px;top:16px;font-size:13px}
+#sidebar .title{position:absolute;left:12px;top:48px;font-size:15px;color:#212020;--pb:#d6ff69}
+#sidebar .floor{position:absolute;left:-20px;right:-20px;bottom:-60px;height:110px;border-radius:50%;background:#d6ff69;border-top:3px solid #212020}
+#sidebar .pet{left:-4px;bottom:8px;width:172px;height:140px;filter:drop-shadow(0 6px 0 rgba(33,32,32,.35))}
+
+/* Windows, шапка остальных шагов (фон окна белый) */
+#header{width:150px;height:57px;background:#fff}
+#header .logo{position:absolute;left:4px;top:21px;font-size:14px;color:#212020}
+#header .badge{position:absolute;right:2px;top:2px;width:53px;height:53px;border-radius:50%;background:#055ff3;overflow:hidden}
+#header .pet{left:-4px;top:4px;width:62px;height:47px}
+
+/* Mac, окно установки: значки ставит сборка (приложение — 180,220; Программы — 480,220) */
+#dmg{width:660px;height:400px;background:#e2e5ee}
+#dmg .net{background-image:url(net-blue.png);opacity:.12}
+#dmg .title{position:absolute;left:0;right:0;top:44px;text-align:center;font-size:30px;color:#212020}
+#dmg .arrow{position:absolute;left:262px;top:196px;width:136px;height:48px}
+#dmg .note{position:absolute;left:0;right:0;top:318px;text-align:center;font-size:14px;color:#212020}
+#dmg .note .plate{--pb:#d6ff69;padding:.45em 1.1em}
+#dmg .logo{position:absolute;right:22px;bottom:18px;font-size:14px;color:#212020}
+</style>
+<body>
+<script>
+const WEIGHTS = [200, 300, 400, 500, 600, 700, 800, 900];
+// «волна» как на сайте: эпицентр самый жирный, соседи тоньше
+function wave(text, epi = Math.floor(Array.from(text).length / 2)) {
+  return Array.from(text).map((ch, i) => `<span style="font-weight:${WEIGHTS[Math.max(0, 7 - Math.abs(i - epi))]}">${ch}</span>`).join('');
+}
+const logo = '<b>out</b> <span>digital</span>';
+const v = new URLSearchParams(location.search).get('v') || 'sidebar';
+const pages = {
+  sidebar: `<div class="net"></div><div class="logo">${logo}</div>
+    <div class="title wave plate">${wave('Пухосос', 3)}</div>
+    <div class="floor"></div><img class="pet" src="pet-side.png">`,
+  header: `<div class="logo">${logo}</div><div class="badge"><img class="pet" src="pet-side.png"></div>`,
+  dmg: `<div class="net"></div>
+    <div class="title wave">${wave('Перетащи в программы', 9)}</div>
+    <svg class="arrow" viewBox="0 0 136 48"><path d="M6 24h104" stroke="#212020" stroke-width="6" stroke-linecap="round" stroke-dasharray="2 14"/>
+      <path d="M100 8l24 16-24 16" fill="none" stroke="#212020" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <div class="note text"><span class="plate">Первый запуск: правой кнопкой по Пухососу, затем «Открыть»</span></div>
+    <div class="logo">${logo}</div>`,
+};
+document.body.innerHTML = `<div class="art" id="${v}">${pages[v]}</div>`;
+// подключаем все начертания Unbounded и ждём их до снимка
+const faces = WEIGHTS.flatMap((w) => [
+  new FontFace('Unbounded', `url(fonts/unbounded-cyrillic-${w}-normal.woff2)`, { weight: w, unicodeRange: 'U+0400-04FF' }),
+  new FontFace('Unbounded', `url(fonts/unbounded-latin-${w}-normal.woff2)`, { weight: w, unicodeRange: 'U+0000-00FF,U+2000-206F' }),
+]);
+faces.forEach((f) => document.fonts.add(f));
+Promise.all(faces.map((f) => f.load())).then(() => (document.title = 'ready'));
+</script>
+</html>

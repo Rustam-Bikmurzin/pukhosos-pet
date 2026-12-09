@@ -1,0 +1,9 @@
+@font-face{font-family:Unbounded;font-weight:700;src:url(/fonts/unbounded-cyrillic-700-normal.woff2);unicode-range:U+0400-04FF}
+@font-face{font-family:Unbounded;font-weight:700;src:url(/fonts/unbounded-latin-700-normal.woff2);unicode-range:U+0000-00FF,U+2000-206F}
+@font-face{font-family:Roboto;font-weight:500;src:url(/fonts/roboto-cyrillic-500-normal.woff2);unicode-range:U+0400-04FF}
+@font-face{font-family:Roboto;font-weight:500;src:url(/fonts/roboto-latin-500-normal.woff2);unicode-range:U+0000-00FF,U+2000-206F}
+html,body{margin:0;overflow:hidden;background:transparent;user-select:none}
+/* плашка из гайда Out Digital: параллелограмм со скруглёнными углами */
+.plate{--pb:#212020;--pc:#e2e5ee;position:relative;isolation:isolate;display:inline-block;border:0;background:none;padding:.5em 1em;line-height:1.2;color:var(--pc);font-family:Roboto,sans-serif;font-weight:500}
+.plate::before{content:'';position:absolute;inset:0;z-index:-1;background:var(--pb);border-radius:.6em;transform:skewX(-14deg)}
+.lime{--pb:#d6ff69;--pc:#212020}.blue{--pb:#055ff3;--pc:#fff}.pale{--pb:#e2e5ee;--pc:#212020}.orange{--pb:#fe592f;--pc:#fff}

@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<link rel="stylesheet" href="/brand.css">
+<style>
+button{position:absolute;width:64px;height:64px;margin:-32px;padding:0;border-radius:50%;border:2px solid #e2e5ee;background:#212020;color:#e2e5ee;cursor:pointer;
+  font:500 10px/1 Roboto,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;
+  animation:pop .38s cubic-bezier(.3,1.7,.5,1) backwards;transition:scale .15s,background .15s,color .15s}
+button svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+button b{font:700 18px/1 Unbounded,sans-serif}
+button:hover{scale:1.14;background:#055ff3;border-color:#fff;color:#fff}
+button.on{background:#d6ff69;border-color:#d6ff69;color:#212020}
+button.on:hover{background:#c5f24f;color:#212020}
+button.stop{background:#fe592f;border-color:#fe592f;color:#fff}
+.hint{position:absolute;left:50%;top:14px;translate:-50% 0;white-space:nowrap;font-size:14px;animation:drop .5s cubic-bezier(.3,1.7,.5,1) backwards}
+@keyframes pop{from{left:var(--cx);top:var(--cy);scale:.2;opacity:0}}
+@keyframes drop{from{translate:-50% -20px;opacity:0}}
+</style>
+<nav></nav>
+<script type="module" src="/src/menu.js"></script>
+</html>

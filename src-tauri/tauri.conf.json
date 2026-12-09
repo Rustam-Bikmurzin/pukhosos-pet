@@ -75,7 +75,7 @@
     "shortDescription": "Пухосос: маленький помощник на рабочем столе",
     "createUpdaterArtifacts": true,
     "macOS": {
-      "minimumSystemVersion": "14.6"
+      "minimumSystemVersion": "10.15"
     }
   },
   "plugins": {

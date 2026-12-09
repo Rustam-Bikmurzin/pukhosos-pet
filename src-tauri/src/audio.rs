@@ -3,7 +3,24 @@
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use tauri::{AppHandle, Emitter};
 
+// захват системного звука на Mac есть только с macOS 14.6: на старых системах пухосос живёт без танцев
+#[cfg(target_os = "macos")]
+fn mac_ok() -> bool {
+    let Ok(out) = std::process::Command::new("sw_vers").arg("-productVersion").output() else { return false };
+    let v = String::from_utf8_lossy(&out.stdout);
+    let mut p = v.trim().split('.').map(|x| x.parse::<u32>().unwrap_or(0));
+    let (a, b) = (p.next().unwrap_or(0), p.next().unwrap_or(0));
+    a > 14 || (a == 14 && b >= 6)
+}
+#[cfg(not(target_os = "macos"))]
+fn mac_ok() -> bool {
+    true
+}
+
 pub fn start(app: AppHandle) {
+    if !mac_ok() {
+        return;
+    }
     std::thread::spawn(move || {
         let Some(device) = cpal::default_host().default_output_device() else { return };
         let Ok(config) = device.default_output_config() else { return };

@@ -28,6 +28,19 @@ jobs:
       - uses: swatinem/rust-cache@v2
         with: { workspaces: src-tauri }
       - run: npm ci
+      # ключ в секретах неправильный — установщики всё равно собираются, только без автообновления
+      - id: key
+        shell: bash
+        env:
+          K: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: |
+          if node -e "const s=Buffer.from((process.env.K||'').trim(),'base64').toString(); process.exit(s.startsWith('untrusted comment') ? 0 : 1)"; then
+            echo "extra=" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::Ключ автообновления в секретах неправильный: собираю без автообновления. Вставьте в секрет TAURI_SIGNING_PRIVATE_KEY содержимое файла pukhosos.key."
+            echo '{"bundle":{"createUpdaterArtifacts":false}}' > no-updater.json
+            echo "extra=--config no-updater.json" >> "$GITHUB_OUTPUT"
+          fi
       - uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -38,4 +51,4 @@ jobs:
           tagName: v__VERSION__
           releaseName: 'Пухосос v__VERSION__'
           releaseDraft: false
-          args: ${{ matrix.args }}
+          args: ${{ matrix.args }} ${{ steps.key.outputs.extra }}

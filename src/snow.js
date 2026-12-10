@@ -87,7 +87,8 @@ function land(x, amount) {
 }
 
 function frame(now) {
-  const dt = Math.min((now - last) / 1000, 0.05);
+  // если система рисует окно реже (фоновое окно), снег догоняет пропущенное время, а не замирает
+  const dt = Math.min((now - last) / 1000, 0.5);
   last = now;
   power = on ? Math.min(1, power + dt / FADE_IN) : Math.max(0, power - dt / FADE_OUT);
   wind = Math.sin(now / 5000) * 14 + Math.sin(now / 1700) * 5;
@@ -95,7 +96,7 @@ function frame(now) {
 
   // сколько снежинок хотим сейчас; при выключении новые не появляются, а упавшие тают вместе с силой
   const want = on ? Math.round(((W * H) / 8500) * power) : 0;
-  if (flakes.length < want) for (let n = 0; n < 2 && flakes.length < want; n++) flakes.push(flake());
+  if (flakes.length < want) for (let n = 0; n < Math.max(2, Math.round(dt * 120)) && flakes.length < want; n++) flakes.push(flake());
 
   // сугроб: тянется вверх при снегопаде, ровняется и тает после
   ground.forEach((h, i) => {
